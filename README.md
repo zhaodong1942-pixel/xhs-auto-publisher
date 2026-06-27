@@ -42,6 +42,12 @@ Generate only `drafts/latest.json`:
 python src/main.py --dry-run
 ```
 
+Generate a draft for a specific Bing image date:
+
+```bash
+python src/main.py --date 2026-06-27 --dry-run
+```
+
 Log in to Xiaohongshu Creator Platform:
 
 ```bash
@@ -60,6 +66,53 @@ Generate the latest draft and fill it into Xiaohongshu without publishing:
 python src/main.py --publish-draft
 ```
 
+Generate a specific date's draft and fill it into Xiaohongshu without publishing:
+
+```bash
+python src/main.py --date 2026-06-27 --publish-draft
+```
+
+Run the Windows helper script from the project root:
+
+```bat
+run_daily.bat
+run_daily.bat --date 2026-06-27 --dry-run
+```
+
+`run_daily.bat` uses the script's own directory as the project root, maps it to a temporary drive letter, and defaults to `--publish-draft` when no extra arguments are provided.
+
+## Windows Scheduled Task
+
+For Windows Task Scheduler, use the included wrapper:
+
+```bat
+run_daily.bat
+```
+
+What it does:
+
+1. Maps the project to `X:` with `subst` so Playwright avoids Windows user-profile path issues.
+2. Runs `.venv\Scripts\python.exe src\main.py --publish-draft`.
+3. Removes the temporary drive mapping after the run ends.
+
+Recommended Task Scheduler settings:
+
+- `Program/script`: `C:\Windows\System32\cmd.exe`
+- `Add arguments`: `/c run_daily.bat`
+- `Start in`: your project root directory
+- Run it under your normal Windows user account.
+- Prefer `Run only when user is logged on` so Xiaohongshu can open an interactive browser window.
+- The machine must have outbound access to Peapix and Xiaohongshu.
+
+Before using the scheduled task, log in once manually so the browser profile under `storage/` is ready:
+
+```bat
+subst X: <project-root>
+X:
+.venv\Scripts\python.exe src\publisher_xhs.py --login
+subst X: /D
+```
+
 ## Output Shape
 
 ```json
@@ -70,6 +123,7 @@ python src/main.py --publish-draft
     "site": "Peapix",
     "url": "https://peapix.com/bing/cn"
   },
+  "requested_date": "2026-06-27",
   "image": {
     "title": "...",
     "title_content": "...",

@@ -10,6 +10,11 @@ from urllib.parse import urlparse
 
 from playwright.sync_api import Frame, Locator, Page, TimeoutError as PlaywrightTimeoutError, Error as PlaywrightError, sync_playwright
 
+try:
+    from .browser_config import resolve_chrome_executable
+except ImportError:
+    from browser_config import resolve_chrome_executable
+
 
 PUBLISH_URL = "https://creator.xiaohongshu.com/publish/publish"
 PEAPIX_URL = "https://peapix.com/bing/cn"
@@ -48,17 +53,27 @@ def log(message: str) -> None:
     print(message, flush=True)
 
 
+def _launch_persistent_context(playwright, profile_dir: Path):
+    launch_options = {
+        "user_data_dir": str(profile_dir),
+        "headless": False,
+        "slow_mo": 80,
+        "viewport": {"width": 1440, "height": 1000},
+    }
+    executable_path = resolve_chrome_executable()
+    if executable_path:
+        launch_options["executable_path"] = executable_path
+    return playwright.chromium.launch_persistent_context(**launch_options)
+
+
 def login(state_path: Path, profile_dir: Path) -> None:
+    state_path = state_path.resolve()
+    profile_dir = profile_dir.resolve()
     state_path.parent.mkdir(parents=True, exist_ok=True)
     profile_dir.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as playwright:
-        context = playwright.chromium.launch_persistent_context(
-            user_data_dir=str(profile_dir),
-            headless=False,
-            slow_mo=80,
-            viewport={"width": 1440, "height": 1000},
-        )
+        context = _launch_persistent_context(playwright, profile_dir)
         page = context.pages[0] if context.pages else context.new_page()
         page.goto(PUBLISH_URL, wait_until="domcontentloaded", timeout=60_000)
 
@@ -93,6 +108,10 @@ def build_publish_text(note: dict) -> tuple[str, str]:
 
 
 def publish_dry_run(draft_path: Path, state_path: Path, media_dir: Path, profile_dir: Path) -> None:
+    draft_path = draft_path.resolve()
+    state_path = state_path.resolve()
+    media_dir = media_dir.resolve()
+    profile_dir = profile_dir.resolve()
     draft = load_draft(draft_path)
     title, body = build_publish_text(draft["note"])
     image_path = prepare_image(draft, media_dir)
@@ -101,12 +120,7 @@ def publish_dry_run(draft_path: Path, state_path: Path, media_dir: Path, profile
     profile_dir.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as playwright:
-        context = playwright.chromium.launch_persistent_context(
-            user_data_dir=str(profile_dir),
-            headless=False,
-            slow_mo=80,
-            viewport={"width": 1440, "height": 1000},
-        )
+        context = _launch_persistent_context(playwright, profile_dir)
         page = context.pages[0] if context.pages else context.new_page()
         page.goto(PUBLISH_URL, wait_until="domcontentloaded", timeout=60_000)
 
@@ -330,6 +344,16 @@ def _click_visible_text(page: Page, text: str) -> bool:
             pass
 
         try:
+            locator = frame.get_by_text(text)
+            for index in range(locator.count() - 1, -1, -1):
+                item = locator.nth(index)
+                if item.is_visible(timeout=300):
+                    item.click(timeout=1_000)
+                    return True
+        except PlaywrightError:
+            pass
+
+        try:
             clicked = frame.evaluate(
                 """
                 (targetText) => {
@@ -340,8 +364,13 @@ def _click_visible_text(page: Page, text: str) -> bool:
                   };
                   const candidates = Array.from(document.querySelectorAll('button, [role="button"], a, span, div'))
                     .filter(visible)
-                    .filter((el) => ((el.innerText || el.textContent || '').trim() === targetText));
-                  const candidate = candidates[candidates.length - 1];
+                    .filter((el) => {
+                      const text = (el.innerText || el.textContent || '').trim();
+                      return text === targetText || text.includes(targetText);
+                    });
+                  const candidate = candidates
+                    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+                    [candidates.length - 1];
                   if (!candidate) return false;
                   const clickable = candidate.closest('button, [role="button"], a, [class*="btn"], [class*="button"]') || candidate;
                   clickable.click();

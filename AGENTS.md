@@ -59,6 +59,12 @@ Generate only `drafts/latest.json`:
 python src/main.py --dry-run
 ```
 
+Generate only `drafts/latest.json` for a specific Bing image date:
+
+```bash
+python src/main.py --date 2026-06-27 --dry-run
+```
+
 Log in to Xiaohongshu Creator Platform and save browser state:
 
 ```bash
@@ -77,6 +83,12 @@ Full integrated flow: scrape, generate draft, open Xiaohongshu, fill content, an
 python src/main.py --publish-draft
 ```
 
+Full integrated flow for a specific Bing image date:
+
+```bash
+python src/main.py --date 2026-06-27 --publish-draft
+```
+
 On this Windows project, prefer the virtualenv Python when running from automation:
 
 ```bash
@@ -93,6 +105,7 @@ On this Windows project, prefer the virtualenv Python when running from automati
     "site": "Peapix",
     "url": "https://peapix.com/bing/cn"
   },
+  "requested_date": "2026-06-27",
   "image": {
     "title": "Peapix detail page H1",
     "title_content": "Short title/subtitle from the Peapix detail page",
@@ -123,7 +136,7 @@ Notes:
 
 ## Troubleshooting
 
-- Playwright cannot start or reports `EPERM` under `C:\Users\admin`:
+- Playwright cannot start or reports `EPERM` under your Windows user profile directory:
   Run the command outside the sandbox/with approval. Playwright needs access to its browser driver and profile paths.
 
 - `ModuleNotFoundError: playwright`:
